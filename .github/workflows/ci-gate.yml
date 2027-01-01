@@ -59,8 +59,10 @@ jobs:
         run: nix develop -c golangci-lint run ./...
       - name: Scan reachable Go vulnerabilities
         run: nix develop -c govulncheck ./...
+  osv:
+    uses: JacobPEvans/.github/.github/workflows/_osv-scan.yml@v1
   gate:
-    needs: [go, markdown, nix, integration]
+    needs: [go, markdown, nix, integration, osv]
     # Always runs, even on cancellation, so a failed or cancelled job fails `gate / Merge Gate`.
     if: ${{ github.event_name == 'pull_request' && always() }}
     permissions:
