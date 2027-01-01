@@ -149,10 +149,16 @@ disable_mlock = true
 	_, err = clients[first].Logical().WriteWithContext(ctx, "k/roles/t", map[string]any{"scope": "read"})
 	must("role", err)
 
-	lease, err := clients[(first+1)%3].Logical().ReadWithContext(ctx, "k/creds/t")
+	// A standby node answers reads itself once it has the mount.
+	standby := clients[(first+1)%3]
+	wait("the standby node to know the role", func() bool {
+		role, err := standby.Logical().ReadWithContext(ctx, "k/roles/t")
+		return err == nil && role != nil
+	})
+	lease, err := standby.Logical().ReadWithContext(ctx, "k/creds/t")
 	must("key through a standby node", err)
-	if fake.issued() != 1 {
-		t.Fatalf("a read through a standby node made %d keys", fake.issued())
+	if lease == nil || fake.issued() != 1 {
+		t.Fatalf("a read through a standby node gave a lease: %t, and made %d keys", lease != nil, fake.issued())
 	}
 	must("step down", clients[first].Sys().StepDownWithContext(ctx))
 	wait("another active node", func() bool { return active() >= 0 && active() != first })
