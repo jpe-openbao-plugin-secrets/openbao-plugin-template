@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "skills": {
+    "vault-secrets-engine-designer": {
+      "source": "joatmon08/platform-infrastructure-skills",
+      "sourceType": "github",
+      "skillPath": "skills/vault-secrets-engine-designer/SKILL.md",
+      "computedHash": "c6ed941802425b8fb949ad83519fa904f4fed0d3ae5caaf301f11c1dbd46778a",
+      "installMode": "copy"
+    },
+    "vault-secrets-engine-developer": {
+      "source": "joatmon08/platform-infrastructure-skills",
+      "sourceType": "github",
+      "skillPath": "skills/vault-secrets-engine-developer/SKILL.md",
+      "computedHash": "aa481cd449fb1ffe625e6596477f21357b68539ad039e412478334762e067164",
+      "installMode": "copy"
+    }
+  }
+}
