@@ -5,7 +5,7 @@ description: Review of an OpenBao plugin change or of a foreign plugin. Use when
 
 # Review an OpenBao plugin
 
-A plugin holds the provider's management credential and issues credentials from it. Read the whole diff, then take
+A secrets plugin holds the provider's management credential and issues credentials from it. Read the whole diff, then take
 each **failure class** below in turn. A class is closed by a test that fails without the guard, run against the
 stand-in provider (`standin_test.go`), never by reading alone. The review is done when every class has a verdict:
 guarded (name the test), not touched by this change, or finding.

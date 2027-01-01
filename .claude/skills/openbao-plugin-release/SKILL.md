@@ -35,7 +35,8 @@ Every point holds for the exact commit the release request will tag. A skipped t
    permissions `docs/permissions.md` names: `BAO_ACC=1 go test ./<type>/<name>/ -run TestAcceptance -v`. The test removes
    everything it issues. Write the date, the commit and the result into the release request.
 4. **Second reader.** Someone other than the author read the whole diff since the last tag: `git diff <last tag>..HEAD`.
-5. **Release build.** The hosted release check built every platform without publishing.
+5. **Release build.** The last pull request that changed `.config/goreleaser.yml`, `.github/workflows/release.yml` or
+   `go.mod` passed the check `Build without a release`.
 
 Done when all five are written into the release request as a comment, each with its run link or commit.
 
