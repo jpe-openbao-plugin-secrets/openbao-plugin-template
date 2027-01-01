@@ -7,7 +7,7 @@ These paths are relative to the engine mount. Example answers use made-up values
 Methods: GET, PUT or POST, DELETE.
 
 Fields: address and management_key are required for writes; ca_cert is optional. Every write replaces all three.
-The address has to start with `https://`. Reads return address, ca_cert and fingerprint, never the key.
+The address is an `https://` URL without user, query or fragment; a slash at its end is dropped. Reads return address, ca_cert and fingerprint, never the key.
 
 Example command:
 

@@ -42,9 +42,13 @@ func (c *config) client() (*http.Client, error) {
 	if !pool.AppendCertsFromPEM([]byte(c.CACert)) {
 		return nil, errors.New("ca_cert holds no certificate")
 	}
-	client := *httpClient
+	// The copy of the default transport keeps its proxy, its time limits and HTTP/2.
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = &tls.Config{RootCAs: pool}
 	// shortcut: one connection per call, keep one transport per configuration when the provider is called often.
-	client.Transport = &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}, DisableKeepAlives: true}
+	transport.DisableKeepAlives = true
+	client := *httpClient
+	client.Transport = transport
 	return &client, nil
 }
 

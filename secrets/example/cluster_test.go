@@ -59,6 +59,7 @@ func TestThreeNodes(t *testing.T) {
 	// One file takes the output of all servers: a file needs no copying goroutine per server.
 	logs, err := os.OpenFile(filepath.Join(dir, "servers.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	must("server log", err)
+	t.Cleanup(func() { _ = logs.Close() })
 	t.Cleanup(func() {
 		if output, err := os.ReadFile(logs.Name()); t.Failed() && err == nil {
 			t.Logf("server output:\n%s", output)
@@ -173,5 +174,9 @@ disable_mlock = true
 	must("revoke on the new active node", clients[next].Sys().RevokeWithContext(ctx, lease.LeaseID))
 	if fake.issued() != 0 {
 		t.Fatalf("after the revoke the provider holds %d keys", fake.issued())
+	}
+	// The new active node holds the configuration and the role: it hands out a key itself.
+	if _, err := clients[next].Logical().ReadWithContext(ctx, "k/creds/t"); err != nil || fake.issued() != 1 {
+		t.Fatalf("a key from the new active node: %v, the provider holds %d keys", err, fake.issued())
 	}
 }
