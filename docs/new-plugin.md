@@ -12,6 +12,7 @@ For a secrets plugin named `<name>`:
 | Folder and package | `secrets/example`, `package example` | `secrets/<name>`, `package <name>` |
 | Module path in `go.mod` and imports | `github.com/jpe-openbao-plugin-secrets/openbao-plugin-template` | the new repository |
 | Program in `.config/goreleaser.yml`, `.gitignore`, `cluster_test.go`, `README.md` | `openbao-plugin-secrets-example` | `openbao-plugin-secrets-<name>` |
+| Program in `Containerfile`, image in `.config/goreleaser.yml` | `ghcr.io/jpe-openbao-plugin-secrets/...-example` | `ghcr.io/<owner>/...-<name>` |
 | Build paths in `.config/goreleaser.yml` | `./secrets/example/cmd`, `secrets/example.version` | the new folder |
 | Operation prefix and secret type in the `path_*.go` files | `example`, `example_key` | `<name>`, `<name>_key` |
 | Variables in `acceptance_test.go` | `EXAMPLE_` | `<NAME>_` |
