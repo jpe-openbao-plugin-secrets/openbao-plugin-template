@@ -7,6 +7,6 @@
 - A standby node forwards every request that writes or calls the provider. A read, merge and write runs in a transaction or under a lock.
 - Every call to the provider verifies TLS, has a time limit and a size limit for the answer, and follows no redirect.
 - Each behaviour has one test against the stand-in in `standin_test.go`. Add no code without the test that fails without it.
-- Before you push: `gofmt -l .` prints nothing, `go vet ./...` and `go test -race ./...` pass.
+- Before you push: `gofmt -l .` prints nothing, `go vet ./...`, `golangci-lint run ./...` and `go test -race ./...` pass.
 
 Skills lie in `.claude/skills/`. Where a skill differs from this file, this file wins.
