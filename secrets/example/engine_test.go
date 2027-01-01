@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/http"
@@ -91,14 +92,17 @@ func TestConfigKeepsTheOldOneUnlessTheNewOneWorks(t *testing.T) {
 		"status 401":                 e.config("unknown"),
 		"not a management key":       e.config("inference-key"),
 		// ca_cert is left out: a write replaces every field, so the stored certificate does not count.
-		"failed to verify certificate": {"address": e.address, "management_key": otherKey},
-		"holds no certificate":         {"address": e.address, "ca_cert": "no certificate", "management_key": otherKey},
+		"failed to verify certificate":            {"address": e.address, "management_key": otherKey},
+		"PEM certificates and nothing else: text": {"address": e.address, "ca_cert": "no certificate", "management_key": otherKey},
+		"PEM certificates and nothing else: key": {
+			"address": e.address, "ca_cert": e.caCert + string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("no key")})), "management_key": otherKey,
+		},
 	}
 	for _, address := range []string{
-		"http" + strings.TrimPrefix(e.address, "https"), "https://", e.address + "?q=1", e.address + "#f",
+		"http" + strings.TrimPrefix(e.address, "https"), "https://", e.address + "?q=1", e.address + "?", e.address + "#f", e.address + "#", e.address + "/a/../b",
 		strings.Replace(e.address, "https://", "https://user:password@", 1),
 	} {
-		refused["https:// URL without user, query or fragment: "+address] = map[string]any{"address": address, "ca_cert": e.caCert, "management_key": otherKey}
+		refused["https:// URL without user, query, fragment or dot segment: "+address] = map[string]any{"address": address, "ca_cert": e.caCert, "management_key": otherKey}
 	}
 	for want, bad := range refused {
 		want, _, _ = strings.Cut(want, ": ")
@@ -322,6 +326,7 @@ func TestManagementKeyFollowsNoRedirect(t *testing.T) {
 	defer redirects.Close()
 	config := e.config(goodKey)
 	config["address"] = redirects.URL
+	// Every httptest TLS server has the same certificate, so ca_cert holds for this one too.
 	if _, err := e.do(logical.UpdateOperation, "config", config); err == nil || !strings.Contains(err.Error(), "status 307") {
 		t.Fatalf("a redirect is not refused as one: %v", err)
 	}
@@ -336,8 +341,22 @@ func TestCACertReplacesTheSystemCertificates(t *testing.T) {
 	only := x509.NewCertPool()
 	only.AppendCertsFromPEM([]byte(caCert))
 	transport := client.Transport.(*http.Transport)
-	if !transport.TLSClientConfig.RootCAs.Equal(only) || transport.Proxy == nil || client.CheckRedirect == nil || client.Timeout == 0 {
+	if !transport.TLSClientConfig.RootCAs.Equal(only) || transport.TLSClientConfig.InsecureSkipVerify ||
+		transport.Proxy == nil || client.CheckRedirect == nil || client.Timeout == 0 {
 		t.Fatal("the client for ca_cert trusts other certificates, or lost the proxy, the redirect rule or the time limit")
+	}
+}
+
+// A name from the provider goes into the path of the call that deletes the key.
+func TestProviderNameThatChangesAPathIsRefused(t *testing.T) {
+	e := newTestEngine(t, 48*time.Hour)
+	e.setup()
+	e.fake.answer = http.StatusOK
+	for _, id := range []string{"..", ".", "a/b"} {
+		e.fake.answerBody = fmt.Sprintf(`{"key":"k","id":%q}`, id)
+		if _, err := e.do(logical.ReadOperation, "creds/agent", nil); err == nil {
+			t.Fatalf("a key with the id %q was handed out", id)
+		}
 	}
 }
 

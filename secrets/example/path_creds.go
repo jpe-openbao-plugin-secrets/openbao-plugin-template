@@ -87,7 +87,7 @@ func (b *backend) credsRead(ctx context.Context, req *logical.Request, d *framew
 	}, &made); err != nil {
 		return nil, err
 	}
-	if made.Key == "" || made.ID == "" {
+	if made.Key == "" || !pathName(made.ID) {
 		return nil, errors.New("the provider answered without a key")
 	}
 

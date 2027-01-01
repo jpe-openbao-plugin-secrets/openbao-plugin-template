@@ -47,7 +47,7 @@ func (b *backend) rotateRoot(ctx context.Context, req *logical.Request, d *frame
 	if err := c.call(ctx, c.ManagementKey, http.MethodPost, "/keys", createRequest{Name: "openbao-management", Manage: true}, &made); err != nil {
 		return nil, err
 	}
-	if made.Key == "" || made.ID == "" {
+	if made.Key == "" || !pathName(made.ID) {
 		return nil, fmt.Errorf("the provider answered without a key or its id; a new management key %q can stay at the provider", made.ID)
 	}
 	// The new key is stored before the old one goes: a failure in between leaves a key that works.
