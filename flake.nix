@@ -12,7 +12,7 @@
         let pkgs = nixpkgs.legacyPackages.${system};
         in {
           default = pkgs.mkShell {
-            packages = with pkgs; [ go_1_27 govulncheck gitleaks markdownlint-cli2 openbao ];
+            packages = with pkgs; [ go_1_27 golangci-lint govulncheck gitleaks markdownlint-cli2 openbao ];
           };
         });
       checks = eachSystem (system:

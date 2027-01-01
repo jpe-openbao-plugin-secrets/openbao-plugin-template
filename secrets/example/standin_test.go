@@ -58,16 +58,16 @@ func (f *standin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case f.answer != 0:
 		w.WriteHeader(f.answer)
 		if f.answerBody != "" {
-			fmt.Fprint(w, f.answerBody)
+			_, _ = fmt.Fprint(w, f.answerBody)
 		} else {
-			fmt.Fprintf(w, `{"key":"leaked-%s"}`, auth)
+			_, _ = fmt.Fprint(w, `{"key":"leaked-management-key"}`)
 		}
 	case auth == "inference-key" && r.URL.Path == "/self":
-		fmt.Fprint(w, `{"id":"key-0","manage":false}`)
+		_, _ = fmt.Fprint(w, `{"id":"key-0","manage":false}`)
 	case !manager:
 		w.WriteHeader(http.StatusUnauthorized)
 	case r.URL.Path == "/self":
-		fmt.Fprintf(w, `{"id":%q,"manage":true}`, managerID)
+		_, _ = fmt.Fprintf(w, `{"id":%q,"manage":true}`, managerID)
 	case r.Method == http.MethodPost && r.URL.Path == "/keys":
 		var in createRequest
 		_ = json.NewDecoder(r.Body).Decode(&in)
@@ -79,7 +79,7 @@ func (f *standin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.keys[id] = in
 		}
 		w.WriteHeader(http.StatusCreated)
-		fmt.Fprintf(w, `{"id":%q,"key":%q}`, id, key)
+		_, _ = fmt.Fprintf(w, `{"id":%q,"key":%q}`, id, key)
 	case r.Method == http.MethodDelete:
 		id, before := strings.TrimPrefix(r.URL.Path, "/keys/"), len(f.keys)+len(f.managers)
 		delete(f.keys, id)

@@ -355,7 +355,7 @@ func TestPathsComplete(t *testing.T) {
 				if len(props.Responses) == 0 {
 					t.Errorf("operation %q declares no response", op)
 				}
-				if op != logical.ReadOperation && op != logical.ListOperation && !(props.ForwardPerformanceStandby && props.ForwardPerformanceSecondary) {
+				if op != logical.ReadOperation && op != logical.ListOperation && (!props.ForwardPerformanceStandby || !props.ForwardPerformanceSecondary) {
 					t.Errorf("operation %q writes and is not sent to the active node", op)
 				}
 				name := p.DisplayAttrs.OperationVerb + " " + p.DisplayAttrs.OperationSuffix

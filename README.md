@@ -58,8 +58,8 @@ End all leases before `config` moves to another account, because the engine dele
 
 ## Contributing
 
-Run `gofmt -l .`, `go vet ./...` and `go test -race ./...`. The tests use a local stand-in for the provider. `nix develop`
-gives Go and `bao`; with `BAO_TEST_BINARY=bao` the tests also run the engine on three OpenBao nodes.
+Run `gofmt -l .`, `go vet ./...`, `golangci-lint run ./...` and `go test -race ./...`. The tests use a local stand-in
+for the provider. `nix develop` gives Go, the linter and `bao`; with `BAO_TEST_BINARY=bao` the tests also run the engine on three OpenBao nodes.
 
 ## License
 
