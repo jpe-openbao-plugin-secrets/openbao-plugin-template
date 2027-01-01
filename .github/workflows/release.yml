@@ -7,6 +7,7 @@ on:
     paths:
       - .config/goreleaser.yml
       - .github/workflows/release.yml
+      - Containerfile
       - go.mod
 
 permissions: {}
@@ -58,6 +59,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      packages: write
       id-token: write # the keyless signature proves which workflow made the files
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -71,6 +73,12 @@ jobs:
           cache: false
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      - name: Prepare the image build and the registry login
+        run: |
+          docker buildx create --use
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: v2.20.7

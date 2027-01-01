@@ -46,7 +46,8 @@ Remove the label: `gh pr edit <number> --remove-label human:review`. Automation 
 workflow publishes.
 
 Done when `gh release view vX.Y.Z --json isDraft,assets` shows `isDraft: false` and these files: one program per
-platform, `checksums.txt`, `checksums.txt.sigstore.json` and one SBOM per program.
+platform, `checksums.txt`, `checksums.txt.sigstore.json` and one SBOM per program; and when
+`docker buildx imagetools inspect ghcr.io/<owner>/<program>:vX.Y.Z` lists `linux/amd64` and `linux/arm64`.
 
 ## 4. Check the published files
 

@@ -30,6 +30,16 @@ bao plugin register -sha256="$(sha256sum openbao-plugin-secrets-example | cut -d
 bao secrets enable -path=example -max-lease-ttl=24h openbao-plugin-secrets-example
 ```
 
+The release also pushes an image that holds only the Linux program, signed by the same workflow. OpenBao downloads it
+by itself when its configuration names the image, pinned by the digest of the release:
+
+```hcl
+plugin "secret" "openbao-plugin-secrets-example" {
+  image = "ghcr.io/<owner>/openbao-plugin-secrets-example:v0.1.0@sha256:<digest>"
+}
+plugin_auto_download = true
+```
+
 ## Usage
 
 Select **Use this template** on GitHub to create the repository of a new plugin, then follow [Start a new plugin](docs/new-plugin.md).
