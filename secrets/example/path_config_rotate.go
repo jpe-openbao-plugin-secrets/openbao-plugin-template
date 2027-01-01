@@ -4,7 +4,6 @@ package example
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -49,7 +48,7 @@ func (b *backend) rotateRoot(ctx context.Context, req *logical.Request, d *frame
 		return nil, err
 	}
 	if made.Key == "" || made.ID == "" {
-		return nil, errors.New("the provider answered without a key")
+		return nil, fmt.Errorf("the provider answered without a key or its id; a new management key %q can stay at the provider", made.ID)
 	}
 	// The new key is stored before the old one goes: a failure in between leaves a key that works.
 	oldID := c.ManagementID

@@ -88,11 +88,11 @@ disable_mlock = true
 		server := exec.CommandContext(ctx, bao, "server", "-config="+configFile)
 		server.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir}
 		server.Stdout, server.Stderr = logs, logs
+		// An interrupt lets the server stop its plugin processes; after ten seconds it is killed.
+		server.Cancel = func() error { return server.Process.Signal(os.Interrupt) }
+		server.WaitDelay = 10 * time.Second
 		must("start "+node, server.Start())
-		t.Cleanup(func() {
-			_ = server.Process.Kill()
-			_ = server.Wait()
-		})
+		t.Cleanup(func() { _ = server.Wait() })
 
 		clients[i], err = api.NewClient(&api.Config{Address: "http://" + apiAddress, DisableEnvironment: true})
 		must("client of "+node, err)
@@ -105,8 +105,10 @@ disable_mlock = true
 			must("initialize", err)
 			unsealKey, rootToken = initialized.Keys[0], initialized.RootToken
 		} else {
-			_, err := clients[i].Sys().RaftJoinWithContext(ctx, &api.RaftJoinRequest{LeaderAPIAddr: clients[0].Address()})
-			must("join "+node, err)
+			wait(node+" to join", func() bool {
+				_, err := clients[i].Sys().RaftJoinWithContext(ctx, &api.RaftJoinRequest{LeaderAPIAddr: clients[0].Address()})
+				return err == nil
+			})
 		}
 		_, err = clients[i].Sys().UnsealWithContext(ctx, unsealKey)
 		must("unseal "+node, err)
@@ -120,7 +122,8 @@ disable_mlock = true
 		}
 		return -1
 	}
-	wait("three voters", func() bool {
+	first := -1
+	wait("three voters and an active node", func() bool {
 		raft, err := clients[0].Logical().ReadWithContext(ctx, "sys/storage/raft/configuration")
 		if err != nil || raft == nil {
 			return false
@@ -129,15 +132,15 @@ disable_mlock = true
 		servers, _ := configuration["servers"].([]any)
 		voters := 0
 		for _, server := range servers {
-			if server.(map[string]any)["voter"] == true {
+			if server, _ := server.(map[string]any); server["voter"] == true {
 				voters++
 			}
 		}
-		return voters == 3 && active() >= 0
+		first = active()
+		return voters == 3 && first >= 0
 	})
 
 	fake, providerAddress, caCert := newStandin(t)
-	first := active()
 	must("register", clients[first].Sys().RegisterPluginWithContext(ctx, &api.RegisterPluginInput{
 		Name: plugin, Type: api.PluginTypeSecrets, Command: plugin, SHA256: fmt.Sprintf("%x", sha256.Sum256(program)),
 	}))
@@ -157,12 +160,17 @@ disable_mlock = true
 	})
 	lease, err := standby.Logical().ReadWithContext(ctx, "k/creds/t")
 	must("key through a standby node", err)
-	if lease == nil || fake.issued() != 1 {
-		t.Fatalf("a read through a standby node gave a lease: %t, and made %d keys", lease != nil, fake.issued())
+	if lease == nil || fake.issued() != 1 || active() != first {
+		t.Fatalf("a read through a standby node gave a lease: %t, made %d keys, and the active node stayed: %t",
+			lease != nil, fake.issued(), active() == first)
 	}
 	must("step down", clients[first].Sys().StepDownWithContext(ctx))
-	wait("another active node", func() bool { return active() >= 0 && active() != first })
-	must("revoke on the new active node", clients[active()].Sys().RevokeWithContext(ctx, lease.LeaseID))
+	next := -1
+	wait("another active node", func() bool {
+		next = active()
+		return next >= 0 && next != first
+	})
+	must("revoke on the new active node", clients[next].Sys().RevokeWithContext(ctx, lease.LeaseID))
 	if fake.issued() != 0 {
 		t.Fatalf("after the revoke the provider holds %d keys", fake.issued())
 	}

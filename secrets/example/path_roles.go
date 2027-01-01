@@ -148,15 +148,13 @@ func (b *backend) roleWrite(ctx context.Context, req *logical.Request, d *framew
 		return logical.ErrorResponse("scope is required"), nil
 	}
 	name := d.Get("name").(string)
-	ttl, ttlGiven := d.GetOk("ttl")
+	_, ttlGiven := d.GetOk("ttl")
 	invalidTTL := false
 	b.roleLock.Lock()
 	defer b.roleLock.Unlock()
 	err := logical.WithTransaction(ctx, req.Storage, func(s logical.Storage) error {
 		r := role{TTL: time.Duration(d.Get("ttl").(int)) * time.Second, Scope: scope}
-		if ttlGiven {
-			r.TTL = time.Duration(ttl.(int)) * time.Second
-		} else {
+		if !ttlGiven {
 			old, err := getRole(ctx, s, name)
 			if err != nil {
 				return err
@@ -185,6 +183,8 @@ func (b *backend) roleWrite(ctx context.Context, req *logical.Request, d *framew
 }
 
 func (b *backend) roleDelete(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
+	b.roleLock.Lock()
+	defer b.roleLock.Unlock()
 	return nil, req.Storage.Delete(ctx, rolePrefix+d.Get("name").(string))
 }
 

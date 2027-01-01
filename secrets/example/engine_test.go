@@ -84,19 +84,20 @@ func TestConfigNeverShowsTheKey(t *testing.T) {
 func TestConfigKeepsTheOldOneUnlessTheNewOneWorks(t *testing.T) {
 	e := newTestEngine(t, 48*time.Hour)
 	e.setup()
-	for name, bad := range map[string]map[string]any{
-		"no key":            e.config(""),
-		"unknown key":       e.config("unknown"),
-		"no management key": e.config("inference-key"),
-		"plain http":        {"address": "http" + strings.TrimPrefix(e.address, "https"), "management_key": otherKey},
-		"untrusted server":  {"address": e.address, "management_key": otherKey},
-		"broken ca_cert":    {"address": e.address, "ca_cert": "no certificate", "management_key": otherKey},
+	// Each error names its own guard: another guard that refuses the same input does not pass for it.
+	for want, bad := range map[string]map[string]any{
+		"management_key is required":   e.config(""),
+		"status 401":                   e.config("unknown"),
+		"not a management key":         e.config("inference-key"),
+		"start with https://":          {"address": "http" + strings.TrimPrefix(e.address, "https"), "management_key": otherKey},
+		"failed to verify certificate": {"address": e.address, "management_key": otherKey},
+		"holds no certificate":         {"address": e.address, "ca_cert": "no certificate", "management_key": otherKey},
 	} {
-		if _, err := e.do(logical.UpdateOperation, "config", bad); err == nil {
-			t.Fatalf("%s: accepted", name)
+		if _, err := e.do(logical.UpdateOperation, "config", bad); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("want %q, error is %v", want, err)
 		}
 		if c, err := getConfig(context.Background(), e.storage); err != nil || c.ManagementKey != goodKey {
-			t.Fatalf("%s: the store holds %v, %v", name, c, err)
+			t.Fatalf("%s: the store holds %v, %v", want, c, err)
 		}
 	}
 	e.must(logical.UpdateOperation, "config", e.config(otherKey))
@@ -270,14 +271,9 @@ func TestRevoke(t *testing.T) {
 			e.setup()
 			secret := e.must(logical.ReadOperation, "creds/agent", nil).Secret
 			tc.before(e.fake)
-			if tc.timeout != 0 {
-				previousClient := httpClient
-				limitedClient := *httpClient
-				limitedClient.Timeout = tc.timeout
-				httpClient = &limitedClient
-				t.Cleanup(func() { httpClient = previousClient })
-			}
-			_, err := e.HandleRequest(context.Background(), &logical.Request{
+			ctx, cancel := context.WithTimeout(context.Background(), cmp.Or(tc.timeout, time.Minute))
+			defer cancel()
+			_, err := e.HandleRequest(ctx, &logical.Request{
 				Operation: logical.RevokeOperation, Storage: e.storage, Secret: secret,
 			})
 			if (err != nil) != tc.fails {
@@ -358,6 +354,9 @@ func TestPathsComplete(t *testing.T) {
 				props := handler.Properties()
 				if len(props.Responses) == 0 {
 					t.Errorf("operation %q declares no response", op)
+				}
+				if op != logical.ReadOperation && op != logical.ListOperation && !(props.ForwardPerformanceStandby && props.ForwardPerformanceSecondary) {
+					t.Errorf("operation %q writes and is not sent to the active node", op)
 				}
 				name := p.DisplayAttrs.OperationVerb + " " + p.DisplayAttrs.OperationSuffix
 				if attrs := props.DisplayAttrs; attrs != nil {
