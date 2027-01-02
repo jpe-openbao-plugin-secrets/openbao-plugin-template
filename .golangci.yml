@@ -8,6 +8,6 @@ linters:
   exclusions:
     rules:
       # A test starts the program under test and reads the file it has just built.
-      - path: _test\.go$
+      - path: cluster_test\.go$
         linters: [gosec]
         text: "^(G204|G304|G702):"

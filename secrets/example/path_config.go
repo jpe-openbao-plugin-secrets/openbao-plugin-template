@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/openbao/openbao/sdk/v2/framework"
@@ -34,7 +35,7 @@ func (b *backend) pathConfig() *framework.Path {
 		Fields: map[string]*framework.FieldSchema{
 			"address": {
 				Type:        framework.TypeString,
-				Description: "Base URL of the provider's API. It has to start with https://",
+				Description: "Base URL of the provider's API: https, without user, query, fragment, percent sign or dot segment.",
 				Required:    true,
 			},
 			"ca_cert": {
@@ -123,8 +124,15 @@ func (b *backend) configWrite(ctx context.Context, req *logical.Request, d *fram
 		CACert:        d.Get("ca_cert").(string),
 		ManagementKey: d.Get("management_key").(string),
 	}
-	if !strings.HasPrefix(c.Address, "https://") || c.ManagementKey == "" {
-		return logical.ErrorResponse("address has to start with https:// and management_key is required"), nil
+	c.Address = strings.TrimSuffix(c.Address, "/")
+	// Every call appends its path to the address: a query, a fragment or a dot segment, also an escaped one, would change where the call
+	// goes, and a user would show in every config read.
+	if u, err := url.Parse(c.Address); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil ||
+		strings.ContainsAny(c.Address, "?#%") || strings.TrimSuffix(u.JoinPath().Path, "/") != u.Path {
+		return logical.ErrorResponse("address has to be an https:// URL without user, query, fragment, percent sign or dot segment"), nil
+	}
+	if c.ManagementKey == "" {
+		return logical.ErrorResponse("management_key is required"), nil
 	}
 	b.configLock.Lock()
 	defer b.configLock.Unlock()
@@ -135,7 +143,7 @@ func (b *backend) configWrite(ctx context.Context, req *logical.Request, d *fram
 	if err := c.call(ctx, c.ManagementKey, http.MethodGet, "/self", nil, &self); err != nil {
 		return nil, fmt.Errorf("nothing stored, the new key does not work: %w", err)
 	}
-	if !self.Manage || self.ID == "" {
+	if !self.Manage || !pathName(self.ID) {
 		return logical.ErrorResponse("nothing stored, this is not a management key"), nil
 	}
 	c.ManagementID = self.ID

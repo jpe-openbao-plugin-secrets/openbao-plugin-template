@@ -5,6 +5,8 @@ package example
 import (
 	"cmp"
 	"context"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/http"
@@ -76,7 +78,7 @@ func TestConfigNeverShowsTheKey(t *testing.T) {
 	}
 	e.setup()
 	data := e.must(logical.ReadOperation, "config", nil).Data
-	if data["address"] != e.address || data["fingerprint"] == "" || strings.Contains(fmt.Sprint(data), goodKey) {
+	if data["address"] != e.address || data["ca_cert"] != e.caCert || data["fingerprint"] == "" || strings.Contains(fmt.Sprint(data), goodKey) {
 		t.Fatalf("config shows %v", data)
 	}
 }
@@ -85,22 +87,39 @@ func TestConfigKeepsTheOldOneUnlessTheNewOneWorks(t *testing.T) {
 	e := newTestEngine(t, 48*time.Hour)
 	e.setup()
 	// Each error names its own guard: another guard that refuses the same input does not pass for it.
-	for want, bad := range map[string]map[string]any{
-		"management_key is required":   e.config(""),
-		"status 401":                   e.config("unknown"),
-		"not a management key":         e.config("inference-key"),
-		"start with https://":          {"address": "http" + strings.TrimPrefix(e.address, "https"), "management_key": otherKey},
-		"failed to verify certificate": {"address": e.address, "management_key": otherKey},
-		"holds no certificate":         {"address": e.address, "ca_cert": "no certificate", "management_key": otherKey},
+	refused := map[string]map[string]any{
+		"management_key is required": e.config(""),
+		"status 401":                 e.config("unknown"),
+		"not a management key":       e.config("inference-key"),
+		// ca_cert is left out: a write replaces every field, so the stored certificate does not count.
+		"failed to verify certificate":                   {"address": e.address, "management_key": otherKey},
+		"PEM certificates and nothing else: text":        {"address": e.address, "ca_cert": "no certificate", "management_key": otherKey},
+		"PEM certificates and nothing else: text before": {"address": e.address, "ca_cert": "text before\n" + e.caCert, "management_key": otherKey},
+		"PEM certificates and nothing else: key": {
+			"address": e.address, "ca_cert": e.caCert + string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("no key")})), "management_key": otherKey,
+		},
+	}
+	for _, address := range []string{
+		"http" + strings.TrimPrefix(e.address, "https"), "https://", e.address + "?q=1", e.address + "?", e.address + "#f", e.address + "#", e.address + "/a/../b", e.address + "/%2e%2e/x",
+		strings.Replace(e.address, "https://", "https://user:password@", 1),
 	} {
+		refused["https:// URL without user, query, fragment, percent sign or dot segment: "+address] = map[string]any{"address": address, "ca_cert": e.caCert, "management_key": otherKey}
+	}
+	for want, bad := range refused {
+		want, _, _ = strings.Cut(want, ": ")
 		if _, err := e.do(logical.UpdateOperation, "config", bad); err == nil || !strings.Contains(err.Error(), want) {
-			t.Fatalf("want %q, error is %v", want, err)
+			t.Fatalf("%v: want %q, error is %v", bad["address"], want, err)
 		}
 		if c, err := getConfig(context.Background(), e.storage); err != nil || c.ManagementKey != goodKey {
-			t.Fatalf("%s: the store holds %v, %v", want, c, err)
+			t.Fatalf("%v: the stored management key changed, or: %v", bad["address"], err)
 		}
 	}
-	e.must(logical.UpdateOperation, "config", e.config(otherKey))
+	good := e.config(otherKey)
+	good["address"] = e.address + "/"
+	e.must(logical.UpdateOperation, "config", good)
+	if got := e.must(logical.ReadOperation, "config", nil).Data["address"]; got != e.address {
+		t.Fatalf("the address is stored as %v", got)
+	}
 	if c, _ := getConfig(context.Background(), e.storage); c.ManagementKey != otherKey || c.ManagementID != "root-2" {
 		t.Fatal("the new key was not stored")
 	}
@@ -308,8 +327,50 @@ func TestManagementKeyFollowsNoRedirect(t *testing.T) {
 	defer redirects.Close()
 	config := e.config(goodKey)
 	config["address"] = redirects.URL
-	if _, err := e.do(logical.UpdateOperation, "config", config); err == nil {
-		t.Fatal("a redirect counts as a good answer")
+	// Every httptest TLS server has the same certificate, so ca_cert holds for this one too.
+	if _, err := e.do(logical.UpdateOperation, "config", config); err == nil || !strings.Contains(err.Error(), "status 307") {
+		t.Fatalf("a redirect is not refused as one: %v", err)
+	}
+}
+
+func TestCACertReplacesTheSystemCertificates(t *testing.T) {
+	_, _, caCert := newStandin(t)
+	client, err := (&config{CACert: caCert}).client()
+	if err != nil {
+		t.Fatal(err)
+	}
+	only := x509.NewCertPool()
+	only.AppendCertsFromPEM([]byte(caCert))
+	transport := client.Transport.(*http.Transport)
+	if !transport.TLSClientConfig.RootCAs.Equal(only) || transport.TLSClientConfig.InsecureSkipVerify ||
+		transport.Proxy == nil || client.CheckRedirect == nil || client.Timeout == 0 {
+		t.Fatal("the client for ca_cert trusts other certificates, or lost the proxy, the redirect rule or the time limit")
+	}
+}
+
+// A name from the provider goes into the path of the call that deletes the key.
+func TestProviderNameThatChangesAPathIsRefused(t *testing.T) {
+	e := newTestEngine(t, 48*time.Hour)
+	e.setup()
+	secret := e.must(logical.ReadOperation, "creds/agent", nil).Secret
+	e.fake.answer = http.StatusOK
+	for _, id := range []string{"..", ".", "a/b"} {
+		e.fake.answerBody = fmt.Sprintf(`{"key":"k","id":%q}`, id)
+		if _, err := e.do(logical.ReadOperation, "creds/agent", nil); err == nil {
+			t.Fatalf("a key with the id %q was handed out", id)
+		}
+		secret.InternalData["id"] = id
+		if _, err := e.HandleRequest(context.Background(), &logical.Request{
+			Operation: logical.RevokeOperation, Storage: e.storage, Secret: secret,
+		}); err == nil {
+			t.Fatalf("a lease with the id %q was sent to the provider", id)
+		}
+	}
+}
+
+func TestLeaseMarksTheKeySensitive(t *testing.T) {
+	if attrs := newBackend().Secret("example_key").Fields["key"].DisplayAttrs; attrs == nil || !attrs.Sensitive {
+		t.Fatal("the key of a lease is not marked as sensitive")
 	}
 }
 
