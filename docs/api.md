@@ -27,7 +27,9 @@ Example answer of a read:
 Method: PUT or POST. It takes no fields.
 
 The engine makes a new management key at the provider, stores it, and then deletes the old one. When a step fails, the error
-names the id of the management key that is left at the provider.
+names the id of the management key that is left at the provider. The engine keeps no record of it and does not try again: delete
+that key at the provider by hand. The key in `config` keeps working. After a crash there is no error to read: look at the provider
+for a key named `openbao-management` beside the one in use.
 
 Example command:
 
