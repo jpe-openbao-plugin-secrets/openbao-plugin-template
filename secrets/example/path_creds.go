@@ -43,7 +43,7 @@ func (b *backend) pathCreds() *framework.Path {
 func (b *backend) secretKey() *framework.Secret {
 	return &framework.Secret{
 		Type:   "example_key",
-		Fields: map[string]*framework.FieldSchema{"key": {Type: framework.TypeString, Description: "API key"}},
+		Fields: map[string]*framework.FieldSchema{"key": {Type: framework.TypeString, Description: "API key", DisplayAttrs: &framework.DisplayAttributes{Sensitive: true}}},
 		Revoke: b.credsRevoke,
 	}
 }
@@ -102,8 +102,8 @@ func (b *backend) credsRead(ctx context.Context, req *logical.Request, d *framew
 
 func (b *backend) credsRevoke(ctx context.Context, req *logical.Request, _ *framework.FieldData) (*logical.Response, error) {
 	id, _ := req.Secret.InternalData["id"].(string)
-	if id == "" {
-		return nil, errors.New("the lease holds no key id")
+	if !pathName(id) {
+		return nil, errors.New("the lease holds no usable key id")
 	}
 	c, err := getConfig(ctx, req.Storage)
 	if err != nil {

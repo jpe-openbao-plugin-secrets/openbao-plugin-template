@@ -50,6 +50,10 @@ func (c *config) client() (*http.Client, error) {
 	// A config read returns ca_cert: anything but a certificate, such as a private key pasted along, is refused.
 	pool, found := x509.NewCertPool(), false
 	for rest := []byte(c.CACert); len(bytes.TrimSpace(rest)) > 0; found = true {
+		// Decode skips what stands before a block.
+		if !bytes.HasPrefix(bytes.TrimSpace(rest), []byte("-----BEGIN CERTIFICATE-----")) {
+			return nil, errCACert
+		}
 		var block *pem.Block
 		if block, rest = pem.Decode(rest); block == nil || block.Type != "CERTIFICATE" {
 			return nil, errCACert
